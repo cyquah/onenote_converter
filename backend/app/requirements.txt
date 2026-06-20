@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+python-pptx
+requests
+python-multipart
+jinja2
+PyPDF2
+pdfplumber
