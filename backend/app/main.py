@@ -4,8 +4,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import List
 import json
 
-from app.parser import extract_pptx_content, extract_pdf_content
-from app.exporter import send_to_onenote
+import sys
+import os
+current_dir = os.path.dirname(os.path.abspath(__file__))
+parent_dir = os.path.dirname(current_dir)
+if current_dir not in sys.path:
+    sys.path.append(current_dir)
+if parent_dir not in sys.path:
+    sys.path.append(parent_dir)
+
+try:
+    from app.parser import extract_pptx_content, extract_pdf_content
+    from app.exporter import send_to_onenote
+except ImportError:
+    from parser import extract_pptx_content, extract_pdf_content
+    from exporter import send_to_onenote
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("onenote-converter")
