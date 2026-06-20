@@ -130,22 +130,26 @@ def extract_pdf_content(file_bytes: bytes):
 
         # Extract Embedded Images from PDF page
         image_counter = 0
-        images_list = getattr(page, "images", [])
-        for img_file in images_list:
-            try:
-                image_bytes = img_file.data
-                image_name = f"page_{index+1}_img_{image_counter}.png"
-                
-                base64_data = base64.b64encode(image_bytes).decode("utf-8")
-                slide_info["images"].append({
-                    "name": image_name,
-                    "content_type": "image/png",
-                    "base64_data": base64_data
-                })
-                image_counter += 1
-            except Exception:
-                # Skip any malformed or unextractable image stream
-                continue
+        try:
+            images_list = getattr(page, "images", [])
+            for img_file in images_list:
+                try:
+                    image_bytes = img_file.data
+                    image_name = f"page_{index+1}_img_{image_counter}.png"
+                    
+                    base64_data = base64.b64encode(image_bytes).decode("utf-8")
+                    slide_info["images"].append({
+                        "name": image_name,
+                        "content_type": "image/png",
+                        "base64_data": base64_data
+                    })
+                    image_counter += 1
+                except Exception:
+                    # Skip any malformed or unextractable image stream
+                    continue
+        except Exception:
+            # Skip image extraction for this page if PyPDF2 getter crashes
+            pass
 
         slides_data.append(slide_info)
 
