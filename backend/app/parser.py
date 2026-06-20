@@ -130,7 +130,8 @@ def extract_pdf_content(file_bytes: bytes):
 
         # Extract Embedded Images from PDF page
         image_counter = 0
-        for img_file in page.images:
+        images_list = getattr(page, "images", [])
+        for img_file in images_list:
             try:
                 image_bytes = img_file.data
                 image_name = f"page_{index+1}_img_{image_counter}.png"
