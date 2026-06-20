@@ -499,6 +499,7 @@
           <i class="fa-solid fa-laptop"></i> Open in OneNote App
         </a>
         <button class="btn-secondary" style="margin-top: 1rem;" onclick="resetApp()">Convert Another File</button>
+        <button class="btn-secondary" style="margin-top: 0.5rem; background: var(--error); border-color: transparent; color: white;" onclick="handleLogout()">Sign Out / Logoff</button>
       </div>
     </div>
   </div>
@@ -557,12 +558,30 @@
       }
     }
 
+    async function handleLogout() {
+      try {
+        await myMSALObj.logoutPopup({
+          postLogoutRedirectUri: window.location.origin
+        });
+        accessToken = null;
+        userName = null;
+        window.location.reload();
+      } catch (error) {
+        console.error("Logout failed:", error);
+        // Fallback local logout
+        accessToken = null;
+        userName = null;
+        window.location.reload();
+      }
+    }
+
     function updateUserUI() {
       if (userName) {
         authContainer.innerHTML = `
           <div class="auth-profile">
             <i class="fa-solid fa-user-graduate"></i>
-            <span>${userName}</span>
+            <span style="margin-right: 0.5rem;">${userName}</span>
+            <button class="btn-secondary" style="padding: 0.25rem 0.75rem; font-size: 0.8rem; background: transparent; border: 1px solid rgba(255,255,255,0.2);" onclick="handleLogout()">Sign Out</button>
           </div>
         `;
       }
