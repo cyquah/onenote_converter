@@ -2,7 +2,7 @@ import io
 import base64
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
-from pypdf import PdfReader
+from PyPDF2 import PdfReader
 
 def extract_pptx_content(file_bytes: bytes):
     """
