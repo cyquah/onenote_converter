@@ -518,6 +518,14 @@
       }
     };
 
+    // Helper to dynamically resolve backend API endpoints
+    const getApiUrl = (endpoint) => {
+      if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        return `${window.location.origin}${endpoint}`;
+      }
+      return `http://localhost:8000${endpoint}`;
+    };
+
     const myMSALObj = new msal.PublicClientApplication(msalConfig);
     let accessToken = null;
     let userName = null;
@@ -629,7 +637,7 @@
       `;
 
       try {
-        const response = await fetch("http://localhost:8000/api/parse", {
+        const response = await fetch(getApiUrl("/api/parse"), {
           method: "POST",
           body: formData
         });
@@ -737,7 +745,7 @@
       formData.append("slides_json", JSON.stringify(presentationData.slides));
 
       try {
-        const response = await fetch("http://localhost:8000/api/export", {
+        const response = await fetch(getApiUrl("/api/export"), {
           method: "POST",
           body: formData
         });
