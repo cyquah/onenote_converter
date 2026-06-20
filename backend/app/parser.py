@@ -3,7 +3,7 @@ import base64
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from PyPDF2 import PdfReader
-from PyPDF2._page import ImageFile
+from PyPDF2.filters import _xobj_to_image
 import pdfplumber
 
 def extract_pptx_content(file_bytes: bytes):
@@ -107,17 +107,15 @@ def extract_images_manually(pypdf_page, page_index):
             # Check if this object is an image subtype
             if xobject.get("/Subtype") == "/Image":
                 try:
-                    img_file = ImageFile(xobject)
-                    # This call can trigger the Pillow mode translation
-                    image_bytes = img_file.data
-                    image_ext = img_file.name.split('.')[-1] if img_file.name else 'png'
-                    
-                    extracted.append({
-                        "name": f"page_{page_index}_img_{image_counter}.{image_ext}",
-                        "content_type": f"image/{image_ext}",
-                        "bytes": image_bytes
-                    })
-                    image_counter += 1
+                    extension, byte_stream = _xobj_to_image(xobject)
+                    if extension is not None:
+                        image_ext = extension[1:] if extension.startswith('.') else extension
+                        extracted.append({
+                            "name": f"page_{page_index}_img_{image_counter}.{image_ext}",
+                            "content_type": f"image/{image_ext}",
+                            "bytes": byte_stream
+                        })
+                        image_counter += 1
                 except Exception:
                     # Ignore and continue if a single image fails to decode (e.g. background PA mode)
                     continue
