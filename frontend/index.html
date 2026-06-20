@@ -424,10 +424,12 @@
     <!-- View 1: Upload Presentation -->
     <section id="upload-view" class="view-card">
       <div class="upload-zone" id="drop-zone">
-        <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
-        <h3>Upload Slide Deck</h3>
-        <p>Drag and drop a PowerPoint (.pptx) or PDF (.pdf) file here, or click to browse</p>
         <input type="file" id="file-input" class="hidden" accept=".pptx,.ppt,.pdf" />
+        <div id="drop-zone-status">
+          <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+          <h3>Upload Slide Deck</h3>
+          <p>Drag and drop a PowerPoint (.pptx) or PDF (.pdf) file here, or click to browse</p>
+        </div>
       </div>
       <p style="font-size: 0.85rem; color: var(--text-muted);">
         <i class="fa-solid fa-shield-halved"></i> Your files are processed securely in-memory and immediately destroyed.
@@ -597,8 +599,8 @@
       const formData = new FormData();
       formData.append("file", file);
 
-      // Show loader
-      dropZone.innerHTML = `
+      // Show loader inside status container
+      document.getElementById('drop-zone-status').innerHTML = `
         <i class="fa-solid fa-spinner fa-spin upload-icon"></i>
         <h3>Analyzing slides...</h3>
         <p>Extracting text, notes, and images.</p>
@@ -743,18 +745,16 @@
       successOverlay.classList.remove('active');
       workspaceView.classList.add('hidden');
       uploadView.classList.remove('hidden');
-      dropZone.innerHTML = `
+      
+      // Clear value of the persistent file input so the same file can be uploaded again
+      fileInput.value = "";
+      
+      // Restore initial status HTML
+      document.getElementById('drop-zone-status').innerHTML = `
         <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
         <h3>Upload Slide Deck</h3>
         <p>Drag and drop a PowerPoint (.pptx) or PDF (.pdf) file here, or click to browse</p>
-        <input type="file" id="file-input" class="hidden" accept=".pptx,.ppt,.pdf" />
       `;
-      // Rebind click event to new input element
-      document.getElementById('file-input').addEventListener('change', (e) => {
-        if (e.target.files.length > 0) {
-          handleFile(e.target.files[0]);
-        }
-      });
     }
   </script>
 </body>
