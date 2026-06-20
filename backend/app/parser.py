@@ -3,6 +3,7 @@ import base64
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from PyPDF2 import PdfReader
+from PyPDF2._page import ImageFile
 import pdfplumber
 
 def extract_pptx_content(file_bytes: bytes):
@@ -92,6 +93,39 @@ def extract_pptx_content(file_bytes: bytes):
     return slides_data
 
 
+def extract_images_manually(pypdf_page, page_index):
+    """
+    Safely extracts images directly from PDF Resources to bypass PyPDF2's page.images crashes.
+    """
+    extracted = []
+    try:
+        resources = pypdf_page.get("/Resources", {})
+        xobjects = resources.get("/XObject", {})
+        image_counter = 0
+        for name in xobjects:
+            xobject = xobjects[name]
+            # Check if this object is an image subtype
+            if xobject.get("/Subtype") == "/Image":
+                try:
+                    img_file = ImageFile(xobject)
+                    # This call can trigger the Pillow mode translation
+                    image_bytes = img_file.data
+                    image_ext = img_file.name.split('.')[-1] if img_file.name else 'png'
+                    
+                    extracted.append({
+                        "name": f"page_{page_index}_img_{image_counter}.{image_ext}",
+                        "content_type": f"image/{image_ext}",
+                        "bytes": image_bytes
+                    })
+                    image_counter += 1
+                except Exception:
+                    # Ignore and continue if a single image fails to decode (e.g. background PA mode)
+                    continue
+    except Exception:
+        pass
+    return extracted
+
+
 def extract_pdf_content(file_bytes: bytes):
     """
     Parses PDF file using pdfplumber to maintain structure and chronological alignment.
@@ -140,13 +174,9 @@ def extract_pdf_content(file_bytes: bytes):
                         "text": line_text
                     })
 
-            # 2. Get PyPDF2 image objects for extracting raw image binary data
+            # 2. Extract slide images manually & safely
             pypdf_page = pypdf_reader.pages[index]
-            pypdf_images = []
-            try:
-                pypdf_images = getattr(pypdf_page, "images", [])
-            except Exception:
-                pass
+            safe_images = extract_images_manually(pypdf_page, index + 1)
 
             # 3. Extract non-background images from pdfplumber
             for img_idx, img in enumerate(pdf_page.images):
@@ -155,15 +185,16 @@ def extract_pdf_content(file_bytes: bytes):
                 if is_background:
                     continue
 
-                # Retrieve matching binary image data from PyPDF2 image list
+                # Retrieve matching binary image data from our safe manually extracted images
                 base64_data = None
                 content_type = "image/png"
-                if img_idx < len(pypdf_images):
+                
+                # Aligning pdfplumber images with our safe images list
+                if img_idx < len(safe_images):
                     try:
-                        img_file = pypdf_images[img_idx]
-                        image_bytes = img_file.data
-                        base64_data = base64.b64encode(image_bytes).decode("utf-8")
-                        content_type = f"image/{img_file.name.split('.')[-1]}"
+                        matched_img = safe_images[img_idx]
+                        base64_data = base64.b64encode(matched_img["bytes"]).decode("utf-8")
+                        content_type = matched_img["content_type"]
                     except Exception:
                         pass
 
