@@ -175,9 +175,13 @@ def extract_pdf_content(file_bytes: bytes):
                 line_words.sort(key=lambda x: x['x0'])
                 line_text = " ".join([w['text'] for w in line_words]).strip()
                 if line_text:
+                    x0 = min([w['x0'] for w in line_words])
+                    x1 = max([w['x1'] for w in line_words])
                     layout_elements.append({
                         "type": "text",
                         "top": top_coord,
+                        "x0": x0,
+                        "x1": x1,
                         "text": line_text
                     })
 
@@ -218,9 +222,46 @@ def extract_pdf_content(file_bytes: bytes):
             # 4. Sort all elements (text lines and images) chronologically from top to bottom
             layout_elements.sort(key=lambda x: x['top'])
 
+            # Reconstruct columns by checking horizontal midpoints
+            mid_x = page_width / 2
+            sorted_elements = []
+            temp_left = []
+            temp_right = []
+
+            for el in layout_elements:
+                if el["type"] == "text":
+                    is_left = el["x1"] < (mid_x + 30)
+                    is_right = el["x0"] > (mid_x - 30)
+
+                    if is_left and not is_right:
+                        temp_left.append(el)
+                    elif is_right and not is_left:
+                        temp_right.append(el)
+                    else:
+                        # Full-width line: flush accumulated left and right columns first
+                        if temp_left or temp_right:
+                            sorted_elements.extend(temp_left)
+                            sorted_elements.extend(temp_right)
+                            temp_left = []
+                            temp_right = []
+                        sorted_elements.append(el)
+                else:
+                    # Image or other element: flush columns
+                    if temp_left or temp_right:
+                        sorted_elements.extend(temp_left)
+                        sorted_elements.extend(temp_right)
+                        temp_left = []
+                        temp_right = []
+                    sorted_elements.append(el)
+
+            # Final flush of columns at the end of the page
+            if temp_left or temp_right:
+                sorted_elements.extend(temp_left)
+                sorted_elements.extend(temp_right)
+
             # 5. Format layout elements for the previewer & exporter
             paragraphs = []
-            for element in layout_elements:
+            for element in sorted_elements:
                 if element["type"] == "text":
                     paragraphs.append({
                         "text": element["text"],
@@ -255,7 +296,7 @@ def extract_pdf_content(file_bytes: bytes):
                 })
 
             # Use the first text element as the title if available
-            text_lines = [el["text"] for el in layout_elements if el["type"] == "text"]
+            text_lines = [el["text"] for el in sorted_elements if el["type"] == "text"]
             if text_lines:
                 slide_info["title"] = text_lines[0]
 
