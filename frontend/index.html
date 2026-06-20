@@ -558,21 +558,24 @@
       }
     }
 
-    async function handleLogout() {
-      try {
-        await myMSALObj.logoutPopup({
-          postLogoutRedirectUri: window.location.origin
-        });
-        accessToken = null;
-        userName = null;
-        window.location.reload();
-      } catch (error) {
-        console.error("Logout failed:", error);
-        // Fallback local logout
-        accessToken = null;
-        userName = null;
-        window.location.reload();
-      }
+    function handleLogout() {
+      // Clear MSAL storage to remove session cache
+      sessionStorage.clear();
+      accessToken = null;
+      userName = null;
+      
+      // Re-render the initial auth container
+      authContainer.innerHTML = `
+        <button class="auth-btn" id="login-btn">
+          <i class="fa-brands fa-microsoft"></i> Sign in with Microsoft
+        </button>
+      `;
+      
+      // Bind event listener to the newly rendered sign-in button
+      document.getElementById('login-btn').addEventListener('click', handleLogin);
+      
+      // Hide workspace and go back to landing page
+      resetApp();
     }
 
     function updateUserUI() {
