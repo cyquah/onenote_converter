@@ -100,10 +100,19 @@ def extract_images_manually(pypdf_page, page_index):
     extracted = []
     try:
         resources = pypdf_page.get("/Resources", {})
+        if hasattr(resources, "get_object"):
+            resources = resources.get_object()
+            
         xobjects = resources.get("/XObject", {})
+        if hasattr(xobjects, "get_object"):
+            xobjects = xobjects.get_object()
+            
         image_counter = 0
         for name in xobjects:
             xobject = xobjects[name]
+            if hasattr(xobject, "get_object"):
+                xobject = xobject.get_object()
+                
             # Check if this object is an image subtype
             if xobject.get("/Subtype") == "/Image":
                 try:
