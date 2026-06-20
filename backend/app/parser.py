@@ -3,6 +3,7 @@ import base64
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from PyPDF2 import PdfReader
+import pdfplumber
 
 def extract_pptx_content(file_bytes: bytes):
     """
@@ -93,64 +94,133 @@ def extract_pptx_content(file_bytes: bytes):
 
 def extract_pdf_content(file_bytes: bytes):
     """
-    Parses PDF file in memory, treating each page as a slide.
-    Extracts text, structures headings, and grabs embedded images.
+    Parses PDF file using pdfplumber to maintain structure and chronological alignment.
+    Filters out background images based on page dimension ratios.
     """
-    reader = PdfReader(io.BytesIO(file_bytes))
+    pypdf_reader = PdfReader(io.BytesIO(file_bytes))
     slides_data = []
 
-    for index, page in enumerate(reader.pages):
-        slide_info = {
-            "slide_number": index + 1,
-            "title": "",
-            "elements": [],
-            "notes": "",
-            "images": []
-        }
+    with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+        for index, pdf_page in enumerate(pdf.pages):
+            page_width = pdf_page.width
+            page_height = pdf_page.height
+            
+            slide_info = {
+                "slide_number": index + 1,
+                "title": f"Page {index + 1}", # Default Title
+                "elements": [],
+                "notes": "",
+                "images": []
+            }
 
-        # Extract Text
-        text = page.extract_text()
-        if text:
-            lines = [line.strip() for line in text.split("\n") if line.strip()]
-            if lines:
-                # Treat the first non-empty line as the Slide Title
-                slide_info["title"] = lines[0]
-                
-                # Treat the remaining lines as body text elements
-                paragraphs = [{"text": line, "level": 0} for line in lines[1:]]
-                if paragraphs:
-                    slide_info["elements"].append({
+            # List to collect both text lines and inline images to sort chronologically by 'top' coordinate
+            layout_elements = []
+
+            # 1. Extract Words and group them into lines by top coordinate
+            words = pdf_page.extract_words()
+            lines = {}
+            for w in words:
+                found = False
+                for top_coord in lines:
+                    # Group words within 5 units of vertical space as the same line
+                    if abs(w['top'] - top_coord) < 5:
+                        lines[top_coord].append(w)
+                        found = True
+                        break
+                if not found:
+                    lines[w['top']] = [w]
+
+            for top_coord, line_words in lines.items():
+                line_words.sort(key=lambda x: x['x0'])
+                line_text = " ".join([w['text'] for w in line_words]).strip()
+                if line_text:
+                    layout_elements.append({
                         "type": "text",
-                        "paragraphs": paragraphs
+                        "top": top_coord,
+                        "text": line_text
                     })
-        
-        # Fallback Title if no text is parsed
-        if not slide_info["title"]:
-            slide_info["title"] = f"Page {index + 1}"
 
-        # Extract Embedded Images from PDF page
-        image_counter = 0
-        try:
-            images_list = getattr(page, "images", [])
-            for img_file in images_list:
-                try:
-                    image_bytes = img_file.data
-                    image_name = f"page_{index+1}_img_{image_counter}.png"
-                    
-                    base64_data = base64.b64encode(image_bytes).decode("utf-8")
-                    slide_info["images"].append({
+            # 2. Get PyPDF2 image objects for extracting raw image binary data
+            pypdf_page = pypdf_reader.pages[index]
+            pypdf_images = []
+            try:
+                pypdf_images = getattr(pypdf_page, "images", [])
+            except Exception:
+                pass
+
+            # 3. Extract non-background images from pdfplumber
+            for img_idx, img in enumerate(pdf_page.images):
+                # Filter out background images (usually covering > 85% of slide width and height)
+                is_background = (img['width'] > 0.85 * page_width) and (img['height'] > 0.85 * page_height)
+                if is_background:
+                    continue
+
+                # Retrieve matching binary image data from PyPDF2 image list
+                base64_data = None
+                content_type = "image/png"
+                if img_idx < len(pypdf_images):
+                    try:
+                        img_file = pypdf_images[img_idx]
+                        image_bytes = img_file.data
+                        base64_data = base64.b64encode(image_bytes).decode("utf-8")
+                        content_type = f"image/{img_file.name.split('.')[-1]}"
+                    except Exception:
+                        pass
+
+                if base64_data:
+                    image_name = f"page_{index+1}_img_{img_idx}.png"
+                    layout_elements.append({
+                        "type": "image",
+                        "top": img['top'],
                         "name": image_name,
-                        "content_type": "image/png",
+                        "content_type": content_type,
                         "base64_data": base64_data
                     })
-                    image_counter += 1
-                except Exception:
-                    # Skip any malformed or unextractable image stream
-                    continue
-        except Exception:
-            # Skip image extraction for this page if PyPDF2 getter crashes
-            pass
 
-        slides_data.append(slide_info)
+            # 4. Sort all elements (text lines and images) chronologically from top to bottom
+            layout_elements.sort(key=lambda x: x['top'])
+
+            # 5. Format layout elements for the previewer & exporter
+            paragraphs = []
+            for element in layout_elements:
+                if element["type"] == "text":
+                    paragraphs.append({
+                        "text": element["text"],
+                        "level": 0
+                    })
+                elif element["type"] == "image":
+                    # Add any text accumulated so far as a text element
+                    if paragraphs:
+                        slide_info["elements"].append({
+                            "type": "text",
+                            "paragraphs": paragraphs
+                        })
+                        paragraphs = []
+                    
+                    # Store image in elements to preserve inline order
+                    slide_info["elements"].append({
+                        "type": "image",
+                        "name": element["name"]
+                    })
+                    
+                    # Store image in the slide images list for multipart binary export
+                    slide_info["images"].append({
+                        "name": element["name"],
+                        "content_type": element["content_type"],
+                        "base64_data": element["base64_data"]
+                    })
+            
+            if paragraphs:
+                slide_info["elements"].append({
+                    "type": "text",
+                    "paragraphs": paragraphs
+                })
+
+            # Use the first text element as the title if available
+            text_lines = [el["text"] for el in layout_elements if el["type"] == "text"]
+            if text_lines:
+                slide_info["title"] = text_lines[0]
+
+            slides_data.append(slide_info)
 
     return slides_data

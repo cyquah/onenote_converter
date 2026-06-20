@@ -5,3 +5,4 @@ requests
 python-multipart
 jinja2
 PyPDF2
+pdfplumber

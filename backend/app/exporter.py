@@ -35,11 +35,9 @@ ONENOTE_PAGE_TEMPLATE = """
               </tr>
             {% endfor %}
           </table>
+        {% elif element.type == 'image' %}
+          <p><img src="name:{{ element.name }}" alt="Slide visual block" /></p>
         {% endif %}
-      {% endfor %}
-
-      {% for img in slide.images %}
-        <p><img src="name:{{ img.name }}" alt="Slide visual block" /></p>
       {% endfor %}
 
       {% if slide.notes %}
