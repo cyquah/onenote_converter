@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import List
 import json
 
-from app.parser import extract_pptx_content
+from app.parser import extract_pptx_content, extract_pdf_content
 from app.exporter import send_to_onenote
 
 logging.basicConfig(level=logging.INFO)
@@ -26,24 +26,30 @@ def health_check():
     return {"status": "healthy"}
 
 @app.post("/api/parse")
-async def parse_pptx(file: UploadFile = File(...)):
+async def parse_file(file: UploadFile = File(...)):
     """
-    Endpoint to receive a PPTX file, parse it, and return its structured slide content.
+    Endpoint to receive a PPTX or PDF file, parse it, and return its structured content.
     """
-    if not (file.filename.endswith(".pptx") or file.filename.endswith(".ppt")):
-        raise HTTPException(status_code=400, detail="Only .ppt and .pptx files are supported.")
+    filename_lower = file.filename.lower()
+    if not (filename_lower.endswith(".pptx") or filename_lower.endswith(".ppt") or filename_lower.endswith(".pdf")):
+        raise HTTPException(status_code=400, detail="Only .ppt, .pptx, and .pdf files are supported.")
     
     try:
         file_bytes = await file.read()
         logger.info(f"Parsing file: {file.filename} ({len(file_bytes)} bytes)")
-        slides_data = extract_pptx_content(file_bytes)
+        
+        if filename_lower.endswith(".pdf"):
+            slides_data = extract_pdf_content(file_bytes)
+        else:
+            slides_data = extract_pptx_content(file_bytes)
+            
         return {
             "filename": file.filename,
             "slides": slides_data
         }
     except Exception as e:
-        logger.error(f"Error parsing PPTX: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to parse PowerPoint file: {str(e)}")
+        logger.error(f"Error parsing file: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to parse file: {str(e)}")
 
 @app.post("/api/export")
 async def export_to_onenote(

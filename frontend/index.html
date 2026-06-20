@@ -426,8 +426,8 @@
       <div class="upload-zone" id="drop-zone">
         <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
         <h3>Upload Slide Deck</h3>
-        <p>Drag and drop a PowerPoint (.pptx) file here, or click to browse</p>
-        <input type="file" id="file-input" class="hidden" accept=".pptx" />
+        <p>Drag and drop a PowerPoint (.pptx) or PDF (.pdf) file here, or click to browse</p>
+        <input type="file" id="file-input" class="hidden" accept=".pptx,.ppt,.pdf" />
       </div>
       <p style="font-size: 0.85rem; color: var(--text-muted);">
         <i class="fa-solid fa-shield-halved"></i> Your files are processed securely in-memory and immediately destroyed.
@@ -740,8 +740,8 @@
       dropZone.innerHTML = `
         <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
         <h3>Upload Slide Deck</h3>
-        <p>Drag and drop a PowerPoint (.pptx) file here, or click to browse</p>
-        <input type="file" id="file-input" class="hidden" accept=".pptx" />
+        <p>Drag and drop a PowerPoint (.pptx) or PDF (.pdf) file here, or click to browse</p>
+        <input type="file" id="file-input" class="hidden" accept=".pptx,.ppt,.pdf" />
       `;
       // Rebind click event to new input element
       document.getElementById('file-input').addEventListener('change', (e) => {

@@ -2,6 +2,7 @@ import io
 import base64
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pypdf import PdfReader
 
 def extract_pptx_content(file_bytes: bytes):
     """
@@ -85,6 +86,66 @@ def extract_pptx_content(file_bytes: bytes):
         if not slide_info["title"]:
             slide_info["title"] = f"Slide {index + 1}"
             
+        slides_data.append(slide_info)
+
+    return slides_data
+
+
+def extract_pdf_content(file_bytes: bytes):
+    """
+    Parses PDF file in memory, treating each page as a slide.
+    Extracts text, structures headings, and grabs embedded images.
+    """
+    reader = PdfReader(io.BytesIO(file_bytes))
+    slides_data = []
+
+    for index, page in enumerate(reader.pages):
+        slide_info = {
+            "slide_number": index + 1,
+            "title": "",
+            "elements": [],
+            "notes": "",
+            "images": []
+        }
+
+        # Extract Text
+        text = page.extract_text()
+        if text:
+            lines = [line.strip() for line in text.split("\n") if line.strip()]
+            if lines:
+                # Treat the first non-empty line as the Slide Title
+                slide_info["title"] = lines[0]
+                
+                # Treat the remaining lines as body text elements
+                paragraphs = [{"text": line, "level": 0} for line in lines[1:]]
+                if paragraphs:
+                    slide_info["elements"].append({
+                        "type": "text",
+                        "paragraphs": paragraphs
+                    })
+        
+        # Fallback Title if no text is parsed
+        if not slide_info["title"]:
+            slide_info["title"] = f"Page {index + 1}"
+
+        # Extract Embedded Images from PDF page
+        image_counter = 0
+        for img_file in page.images:
+            try:
+                image_bytes = img_file.data
+                image_name = f"page_{index+1}_img_{image_counter}.png"
+                
+                base64_data = base64.b64encode(image_bytes).decode("utf-8")
+                slide_info["images"].append({
+                    "name": image_name,
+                    "content_type": "image/png",
+                    "base64_data": base64_data
+                })
+                image_counter += 1
+            except Exception:
+                # Skip any malformed or unextractable image stream
+                continue
+
         slides_data.append(slide_info)
 
     return slides_data

@@ -4,3 +4,4 @@ python-pptx
 requests
 python-multipart
 jinja2
+pypdf
