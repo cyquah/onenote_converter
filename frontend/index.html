@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PowerPoint to OneNote Converter</title>
+  
+  <!-- Typography & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- MSAL.js for Authentication -->
+  <script src="https://alcdn.msauth.net/browser/2.35.0/js/msal-browser.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #5c2d91; /* OneNote Purple */
+      --primary-hover: #4a2076;
+      --bg: #0b0f19;
+      --card-bg: rgba(22, 28, 45, 0.7);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --success: #10b981;
+      --error: #ef4444;
+      --font-title: 'Outfit', sans-serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(92, 45, 145, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
+    }
+
+    /* Navbar styling */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border-color);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 15, 25, 0.8);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-family: var(--font-title);
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .logo i {
+      color: var(--primary);
+    }
+
+    .auth-btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(92, 45, 145, 0.4);
+    }
+
+    .auth-btn:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .auth-profile {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0.5rem 1rem;
+      border-radius: 9999px;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Main Container */
+    main {
+      max-width: 1200px;
+      margin: 2rem auto;
+      padding: 0 1.5rem;
+    }
+
+    .view-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 24px;
+      padding: 3rem;
+      backdrop-filter: blur(20px);
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Upload view */
+    .upload-zone {
+      border: 2px dashed rgba(255, 255, 255, 0.15);
+      border-radius: 16px;
+      padding: 4rem 2rem;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.02);
+      transition: all 0.3s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--primary);
+      background: rgba(92, 45, 145, 0.05);
+    }
+
+    .upload-icon {
+      font-size: 3rem;
+      color: var(--primary);
+      margin-bottom: 1.5rem;
+      animation: bounce 2s infinite;
+    }
+
+    .upload-zone h3 {
+      font-family: var(--font-title);
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .upload-zone p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    /* Editor and Split Screen Layout */
+    .workspace-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 1.5rem;
+      height: calc(100vh - 180px);
+      margin-top: 1rem;
+    }
+
+    .slide-sidebar {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 1rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .slide-thumbnail-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 0.75rem;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+    }
+
+    .slide-thumbnail-card:hover, .slide-thumbnail-card.active {
+      border-color: var(--primary);
+      background: rgba(92, 45, 145, 0.08);
+    }
+
+    .slide-thumbnail-card h4 {
+      font-size: 0.9rem;
+      margin-bottom: 0.25rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slide-thumbnail-card p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .editor-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      overflow-y: auto;
+    }
+
+    .editor-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      text-align: left;
+    }
+
+    .editor-group label {
+      font-weight: 600;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .editor-input {
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: #fff;
+      padding: 0.75rem;
+      font-family: var(--font-body);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    .editor-input:focus {
+      border-color: var(--primary);
+    }
+
+    .editor-textarea {
+      min-height: 150px;
+      resize: vertical;
+    }
+
+    .slide-image-preview {
+      width: 100%;
+      border-radius: 12px;
+      max-height: 300px;
+      object-fit: contain;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--border-color);
+    }
+
+    /* Actions Panel */
+    .actions-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 1.5rem;
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      padding: 1.25rem 2rem;
+      border-radius: 20px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text);
+      padding: 0.75rem 1.5rem;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-primary {
+      background: var(--success);
+      color: #fff;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-primary:hover {
+      background: #059669;
+      transform: translateY(-1px);
+    }
+
+    /* Modal / Overlay */
+    .overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(11, 15, 25, 0.85);
+      backdrop-filter: blur(12px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .dialog-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 24px;
+      padding: 3rem;
+      max-width: 500px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .dialog-card i.success {
+      color: var(--success);
+      font-size: 4rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .dialog-card h2 {
+      font-family: var(--font-title);
+      font-size: 1.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .dialog-card p {
+      color: var(--text-muted);
+      margin-bottom: 2rem;
+    }
+
+    .link-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .link-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      text-decoration: none;
+      padding: 0.85rem;
+      border-radius: 12px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+
+    .link-button.web {
+      background: var(--primary);
+      color: white;
+    }
+
+    .link-button.client {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text);
+    }
+
+    .link-button:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    /* Keyframes */
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+
+    /* Utility */
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <i class="fa-solid fa-book-open-reader"></i>
+      <span>SlideNote</span>
+    </div>
+    <div id="auth-container">
+      <button class="auth-btn" id="login-btn">
+        <i class="fa-brands fa-microsoft"></i> Sign in with Microsoft
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- View 1: Upload Presentation -->
+    <section id="upload-view" class="view-card">
+      <div class="upload-zone" id="drop-zone">
+        <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+        <h3>Upload Slide Deck</h3>
+        <p>Drag and drop a PowerPoint (.pptx) file here, or click to browse</p>
+        <input type="file" id="file-input" class="hidden" accept=".pptx" />
+      </div>
+      <p style="font-size: 0.85rem; color: var(--text-muted);">
+        <i class="fa-solid fa-shield-halved"></i> Your files are processed securely in-memory and immediately destroyed.
+      </p>
+    </section>
+
+    <!-- View 2: Split Workspace -->
+    <section id="workspace-view" class="hidden">
+      <h2 style="font-family: var(--font-title); margin-bottom: 0.5rem;" id="deck-title-display">Lecture Slides</h2>
+      <p style="color: var(--text-muted); margin-bottom: 1.5rem;">Review and customize content before sending to OneNote</p>
+      
+      <div class="workspace-layout">
+        <!-- Sidebar containing slide thumbnails -->
+        <div class="slide-sidebar" id="thumbnail-list">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Main Slide Editor Frame -->
+        <div class="editor-panel" id="slide-editor">
+          <div class="editor-group">
+            <label>Slide Title</label>
+            <input type="text" id="edit-slide-title" class="editor-input" />
+          </div>
+
+          <div id="image-container" class="editor-group hidden">
+            <label>Slide Image</label>
+            <img id="slide-preview-image" src="" alt="Slide Content" class="slide-image-preview" />
+          </div>
+
+          <div class="editor-group">
+            <label>Slide Content (Text & Bullets)</label>
+            <textarea id="edit-slide-content" class="editor-input editor-textarea"></textarea>
+          </div>
+
+          <div class="editor-group">
+            <label>Speaker Notes</label>
+            <textarea id="edit-slide-notes" class="editor-input" style="min-height: 80px;"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Panel & Export Options -->
+      <div class="actions-bar">
+        <button class="btn-secondary" id="back-to-upload-btn">
+          <i class="fa-solid fa-arrow-left"></i> Change File
+        </button>
+        <div style="display: flex; gap: 1rem; align-items: center;">
+          <button class="btn-primary" id="export-btn">
+            <i class="fa-solid fa-circle-arrow-right"></i> Export to OneNote
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Success Confirmation Modal -->
+  <div class="overlay" id="success-overlay">
+    <div class="dialog-card">
+      <i class="fa-solid fa-circle-check success"></i>
+      <h2>Export Complete!</h2>
+      <p>Your slides have been successfully parsed and imported into your OneNote notebook.</p>
+      <div class="link-group">
+        <a href="#" target="_blank" class="link-button web" id="link-web-onenote">
+          <i class="fa-solid fa-globe"></i> Open in OneNote Web
+        </a>
+        <a href="#" target="_blank" class="link-button client" id="link-client-onenote">
+          <i class="fa-solid fa-laptop"></i> Open in OneNote App
+        </a>
+        <button class="btn-secondary" style="margin-top: 1rem;" onclick="resetApp()">Convert Another File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // MSAL Configuration
+    const msalConfig = {
+      auth: {
+        clientId: "YOUR_MICROSOFT_CLIENT_ID_HERE", // Replace with registered Azure Client ID
+        authority: "https://login.microsoftonline.com/common",
+        redirectUri: window.location.origin
+      },
+      cache: {
+        cacheLocation: "sessionStorage",
+        storeAuthStateInCookie: false,
+      }
+    };
+
+    const myMSALObj = new msal.PublicClientApplication(msalConfig);
+    let accessToken = null;
+    let userName = null;
+    let presentationData = null;
+    let activeSlideIndex = 0;
+
+    // Elements
+    const loginBtn = document.getElementById('login-btn');
+    const authContainer = document.getElementById('auth-container');
+    const uploadView = document.getElementById('upload-view');
+    const workspaceView = document.getElementById('workspace-view');
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const thumbnailList = document.getElementById('thumbnail-list');
+    const exportBtn = document.getElementById('export-btn');
+    const backToUploadBtn = document.getElementById('back-to-upload-btn');
+    const successOverlay = document.getElementById('success-overlay');
+
+    // Slide Inputs
+    const editTitle = document.getElementById('edit-slide-title');
+    const editContent = document.getElementById('edit-slide-content');
+    const editNotes = document.getElementById('edit-slide-notes');
+    const slidePreviewImg = document.getElementById('slide-preview-image');
+    const imageContainer = document.getElementById('image-container');
+
+    // Handle Authentication
+    async function handleLogin() {
+      try {
+        const loginResponse = await myMSALObj.loginPopup({
+          scopes: ["User.Read", "Notes.Create", "Notes.ReadWrite"]
+        });
+        accessToken = loginResponse.accessToken;
+        userName = loginResponse.account.username;
+        updateUserUI();
+      } catch (error) {
+        console.error("Login failed:", error);
+        alert("Authentication failed. Please verify popup permission.");
+      }
+    }
+
+    function updateUserUI() {
+      if (userName) {
+        authContainer.innerHTML = `
+          <div class="auth-profile">
+            <i class="fa-solid fa-user-graduate"></i>
+            <span>${userName}</span>
+          </div>
+        `;
+      }
+    }
+
+    loginBtn.addEventListener('click', handleLogin);
+
+    // Drag and Drop triggers
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length > 0) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        handleFile(e.target.files[0]);
+      }
+    });
+
+    async function handleFile(file) {
+      if (!accessToken) {
+        alert("Please sign in with your Microsoft Account first.");
+        return;
+      }
+      
+      const formData = new FormData();
+      formData.append("file", file);
+
+      // Show loader
+      dropZone.innerHTML = `
+        <i class="fa-solid fa-spinner fa-spin upload-icon"></i>
+        <h3>Analyzing slides...</h3>
+        <p>Extracting text, notes, and images.</p>
+      `;
+
+      try {
+        const response = await fetch("http://localhost:8000/api/parse", {
+          method: "POST",
+          body: formData
+        });
+        
+        if (!response.ok) throw new Error("Failed to parse PowerPoint");
+        
+        presentationData = await response.json();
+        setupWorkspace();
+      } catch (err) {
+        alert(err.message);
+        resetApp();
+      }
+    }
+
+    function setupWorkspace() {
+      uploadView.classList.add('hidden');
+      workspaceView.classList.remove('hidden');
+      document.getElementById('deck-title-display').innerText = presentationData.filename;
+      
+      renderThumbnails();
+      selectSlide(0);
+    }
+
+    function renderThumbnails() {
+      thumbnailList.innerHTML = '';
+      presentationData.slides.forEach((slide, index) => {
+        const card = document.createElement('div');
+        card.className = `slide-thumbnail-card ${index === activeSlideIndex ? 'active' : ''}`;
+        card.innerHTML = `
+          <h4>${slide.title || 'Untitled Slide'}</h4>
+          <p>Slide ${slide.slide_number}</p>
+        `;
+        card.addEventListener('click', () => {
+          saveCurrentSlideState();
+          selectSlide(index);
+        });
+        thumbnailList.appendChild(card);
+      });
+    }
+
+    function saveCurrentSlideState() {
+      if (presentationData && presentationData.slides[activeSlideIndex]) {
+        const slide = presentationData.slides[activeSlideIndex];
+        slide.title = editTitle.value;
+        
+        // Simple reconstruct elements from text area
+        const paragraphs = editContent.value.split('\n').map(line => ({
+          text: line,
+          level: line.startsWith('-') ? 1 : 0
+        }));
+        
+        slide.elements = [{
+          type: "text",
+          paragraphs: paragraphs
+        }];
+        slide.notes = editNotes.value;
+      }
+    }
+
+    function selectSlide(index) {
+      activeSlideIndex = index;
+      const slide = presentationData.slides[index];
+
+      // Update Active class in sidebar
+      document.querySelectorAll('.slide-thumbnail-card').forEach((card, idx) => {
+        card.classList.toggle('active', idx === index);
+      });
+
+      editTitle.value = slide.title || '';
+      
+      // Map paragraphs to multiline edit field
+      const textContent = slide.elements
+        .filter(el => el.type === 'text')
+        .flatMap(el => el.paragraphs.map(p => p.text))
+        .join('\n');
+      editContent.value = textContent;
+      
+      editNotes.value = slide.notes || '';
+
+      // Preview slide image if present
+      if (slide.images && slide.images.length > 0) {
+        imageContainer.classList.remove('hidden');
+        slidePreviewImg.src = `data:${slide.images[0].content_type};base64,${slide.images[0].base64_data}`;
+      } else {
+        imageContainer.classList.add('hidden');
+        slidePreviewImg.src = '';
+      }
+    }
+
+    exportBtn.addEventListener('click', async () => {
+      saveCurrentSlideState();
+      
+      exportBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Exporting...`;
+      exportBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append("token", accessToken);
+      formData.append("title", presentationData.filename.replace('.pptx', ''));
+      formData.append("slides_json", JSON.stringify(presentationData.slides));
+
+      try {
+        const response = await fetch("http://localhost:8000/api/export", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!response.ok) throw new Error("Export failed");
+        
+        const result = await response.json();
+        document.getElementById('link-web-onenote').href = result.onenote_url;
+        document.getElementById('link-client-onenote').href = result.client_url || result.onenote_url;
+        
+        successOverlay.classList.add('active');
+      } catch (err) {
+        alert("Export failed: " + err.message);
+      } finally {
+        exportBtn.innerHTML = `<i class="fa-solid fa-circle-arrow-right"></i> Export to OneNote`;
+        exportBtn.disabled = false;
+      }
+    });
+
+    backToUploadBtn.addEventListener('click', () => {
+      resetApp();
+    });
+
+    function resetApp() {
+      presentationData = null;
+      activeSlideIndex = 0;
+      successOverlay.classList.remove('active');
+      workspaceView.classList.add('hidden');
+      uploadView.classList.remove('hidden');
+      dropZone.innerHTML = `
+        <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+        <h3>Upload Slide Deck</h3>
+        <p>Drag and drop a PowerPoint (.pptx) file here, or click to browse</p>
+        <input type="file" id="file-input" class="hidden" accept=".pptx" />
+      `;
+      // Rebind click event to new input element
+      document.getElementById('file-input').addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+          handleFile(e.target.files[0]);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
