@@ -651,16 +651,22 @@
         const slide = presentationData.slides[activeSlideIndex];
         slide.title = editTitle.value;
         
-        // Simple reconstruct elements from text area
+        // Extract existing non-text elements (like images or tables) so we don't lose them
+        const nonTextElements = slide.elements.filter(el => el.type !== 'text');
+        
+        // Reconstruct text paragraphs from textarea
         const paragraphs = editContent.value.split('\n').map(line => ({
           text: line,
           level: line.startsWith('-') ? 1 : 0
         }));
         
-        slide.elements = [{
-          type: "text",
-          paragraphs: paragraphs
-        }];
+        slide.elements = [
+          {
+            type: "text",
+            paragraphs: paragraphs
+          },
+          ...nonTextElements
+        ];
         slide.notes = editNotes.value;
       }
     }
